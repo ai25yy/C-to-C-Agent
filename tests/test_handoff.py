@@ -14,6 +14,19 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(self.ledger.accept(self.receipt), "duplicate")
         self.assertEqual(len(self.ledger.receipts), 1)
 
+    def test_replayed_id_cannot_change_outcome(self):
+        self.ledger.accept(self.receipt)
+        with self.assertRaisesRegex(ValueError, "Conflicting delivery"):
+            self.ledger.accept(replace(self.receipt, result="fail"))
+        self.assertEqual(self.ledger.receipts, {"first": self.receipt})
+        self.assertEqual(self.ledger.accept(self.receipt), "duplicate")
+
+    def test_stale_revision_cannot_poison_a_retry(self):
+        with self.assertRaisesRegex(ValueError, "revision mismatch"):
+            self.ledger.accept(replace(self.receipt, revision="b" * 40))
+        self.assertEqual(self.ledger.accept(self.receipt), "accepted")
+        self.assertEqual(self.ledger.receipts, {"first": self.receipt})
+
     def test_foreign_task_or_revision(self):
         for fields in ({"task": "another"}, {"revision": "b" * 40}):
             with self.assertRaises(ValueError):
